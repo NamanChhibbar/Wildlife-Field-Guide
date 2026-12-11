@@ -1,0 +1,60 @@
+/* =====================================================================
+   Wildlife Field Guide — custom styles (on top of Bootstrap 5)
+   One set of design tokens keeps every view consistent.
+   ===================================================================== */
+
+:root {
+  /* Brand */
+  --fg-primary: #2f6b3a;          /* forest green: navbar, primary actions */
+  --fg-primary-dark: #234f2b;
+  --fg-surface: #f6f8f4;          /* page background */
+
+  /* Source colours — used for card badges AND map markers so they match */
+  --fg-inat: #4d7c0f;             /* iNaturalist: green */
+  --fg-gbif: #0b6aa2;             /* GBIF: blue */
+
+  /* Shape */
+  --fg-radius: 0.75rem;
+  --fg-shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 2px 8px rgba(0, 0, 0, 0.06);
+}
+
+body {
+  background-color: var(--fg-surface);
+}
+
+/* ---------- Navbar ---------- */
+.app-navbar {
+  background-color: var(--fg-primary);
+}
+
+.app-navbar .navbar-brand {
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.brand-mark {
+  font-size: 1.35rem;
+  line-height: 1;
+}
+
+.app-navbar .nav-link.active {
+  font-weight: 600;
+  color: #fff;
+}
+
+/* ---------- Footer ---------- */
+.app-footer {
+  border-top: 1px solid rgba(0, 0, 0, 0.08);
+  background-color: #fff;
+}
+
+/* ---------- Source badges (used on cards, legend, and detail view) ---------- */
+.badge-inat {
+  background-color: var(--fg-inat);
+  color: #fff;
+}
+
+.badge-gbif {
+  background-color: var(--fg-gbif);
+  color: #fff;
+}
