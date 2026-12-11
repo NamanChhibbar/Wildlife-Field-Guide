@@ -13,6 +13,7 @@ import { installImageFallback } from './ui.js';
 import { initSearchView, showSearchView, leaveSearchView } from './search.js';
 import { initDetailView, showDetailView, leaveDetailView } from './detail.js';
 import { initLifeList, onChange as onLifeListChange } from './lifelist.js';
+import { initAuth } from './auth.js';
 
 const VIEWS = ['search', 'detail', 'lifelist', 'notfound'];
 const APP_TITLE = 'Wildlife Field Guide';
@@ -95,5 +96,6 @@ onLifeListChange(updateLifeListBadge);
 initLifeList();
 initSearchView();
 initDetailView();
+initAuth(); // asks the server who is signed in; switches the Life List to the member's list if so
 window.addEventListener('hashchange', handleRoute);
 handleRoute();

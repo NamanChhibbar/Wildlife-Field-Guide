@@ -82,6 +82,30 @@ export function getSpecimens(scientificName, { signal } = {}) {
 }
 
 /* ------------------------------------------------------------------ */
+/* Accounts (/api/auth). The session is an HttpOnly cookie the server  */
+/* sets and clears; page scripts never see the token.                  */
+/* ------------------------------------------------------------------ */
+
+/** @returns {Promise<{ signedIn: boolean, username: string|null }>} */
+export function getSession() {
+  return request('/api/auth/me');
+}
+
+/** @returns {Promise<{ username: string }>} 400 with { fields } or 409 when the name is taken */
+export function registerAccount({ username, password }) {
+  return request('/api/auth/register', { method: 'POST', body: { username, password } });
+}
+
+/** @returns {Promise<{ username: string }>} 401 for a wrong username or password */
+export function signIn({ username, password }) {
+  return request('/api/auth/login', { method: 'POST', body: { username, password } });
+}
+
+export function signOut() {
+  return request('/api/auth/logout', { method: 'POST' });
+}
+
+/* ------------------------------------------------------------------ */
 /* Member Life List (/api/favorites). These require a signed-in       */
 /* session and answer 401 otherwise. Used only by lifelist.js.         */
 /* ------------------------------------------------------------------ */
@@ -100,3 +124,7 @@ export function removeFavorite(id) {
   return request(`/api/favorites/${encodeURIComponent(id)}`, { method: 'DELETE' });
 }
 
+/** Copy guest items into the account: { added, skipped, items }. */
+export function mergeFavorites(items) {
+  return request('/api/favorites/merge', { method: 'POST', body: { items } });
+}

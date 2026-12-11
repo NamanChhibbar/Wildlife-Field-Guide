@@ -772,6 +772,37 @@ a.related-card:focus-visible {
   .specimen-media img, .specimen-thumb { height: 4.5rem; }
 }
 
+/* =====================================================================
+   Sign-in dialog
+   ===================================================================== */
+
+.auth-dialog {
+  border: 0;
+  border-radius: var(--fg-radius);
+}
+
+.auth-mode {
+  padding: 0.25rem;
+  border-radius: 0.6rem;
+  background-color: #eef3ea;
+}
+
+.auth-mode .nav-link {
+  color: #3d4a3f;
+  border-radius: 0.45rem;
+}
+
+.auth-mode .nav-link.active {
+  background-color: var(--fg-primary);
+  color: #fff;
+}
+
+#memberMenu .dropdown-toggle {
+  max-width: 12rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* Navbar Life List badge: a small "pop" when the count changes */
 .badge-bump {
   animation: badge-bump 0.35s ease;

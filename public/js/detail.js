@@ -462,7 +462,8 @@ function renderLifeListControl() {
 function lifeListControlHtml(detail) {
   const savedId = savedIdFor(detail);
   const isGuest = lifeList.getTier() === 'guest';
-  const usage = isGuest ? `${lifeList.count()} / ${lifeList.limit()} used · saved in this browser only` : 'Saved to your account';
+  const used = `${formatNumber(lifeList.count())} / ${formatNumber(lifeList.limit())} used`;
+  const usage = isGuest ? `${used} · saved in this browser only` : `${used} · saved to your account`;
   const busy = state.busyId !== null && (state.busyId === savedId || state.busyId === detail.id);
   const spinner = '<span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>';
   // While saving, the button is aria-disabled (not disabled) so keyboard focus stays on it.
@@ -477,14 +478,21 @@ function lifeListControlHtml(detail) {
   }
 
   if (lifeList.isFull()) {
-    return `
+    const disabledAdd = `
       <button type="button" class="btn btn-success" disabled aria-describedby="lifeListLimitNote">
         <span aria-hidden="true">＋</span> Add to Life List
-      </button>
+      </button>`;
+    if (isGuest) {
+      return `${disabledAdd}
+        <p id="lifeListLimitNote" class="lifelist-note lifelist-note-limit">
+          Your guest Life List is full (${used}).
+          <button type="button" class="btn btn-link p-0 align-baseline" data-action="signin">Sign in</button>
+          to save up to ${formatNumber(lifeList.memberLimit())} species on every device.
+        </p>`;
+    }
+    return `${disabledAdd}
       <p id="lifeListLimitNote" class="lifelist-note lifelist-note-limit">
-        Your guest Life List is full (${lifeList.count()} / ${lifeList.limit()}).
-        <button type="button" class="btn btn-link p-0 align-baseline" data-action="signin">Sign in</button>
-        to save unlimited species on every device.
+        Your Life List is full (${used}). Remove a species from your <a href="#/lifelist">Life List</a> to add another.
       </p>`;
   }
 

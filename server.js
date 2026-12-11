@@ -10,7 +10,17 @@
 
 const path = require('path');
 const express = require('express');
+const cookieParser = require('cookie-parser');
 const config = require('./config');
+const { requireSameOrigin } = require('./middleware/auth');
+
+// Report missing configuration (names only, never values). Without a JWT
+// secret, sessions cannot be signed safely: refuse to start in production.
+for (const problem of config.problems()) console.warn(`[config] ${problem}`);
+if (config.IS_PRODUCTION && !config.hasJwtSecret()) {
+  console.error('[config] Refusing to start in production without a JWT_SECRET of at least 32 characters.');
+  process.exit(1);
+}
 
 const PUBLIC_DIR = path.join(__dirname, 'public');
 
@@ -23,6 +33,9 @@ app.disable('x-powered-by');
 
 // JSON request bodies (auth forms, favorites). Small limit: we never need more.
 app.use(express.json({ limit: '50kb' }));
+
+// Cookies (the session JWT lives in an HttpOnly cookie).
+app.use(cookieParser());
 
 // Static frontend (HTML, CSS, JS, images). `index: false` so "/" is handled
 // by the explicit route below.
@@ -37,10 +50,13 @@ app.get('/', (req, res) => {
   res.sendFile(path.join(PUBLIC_DIR, 'index.html'));
 });
 
-// API routers (more are mounted here as they are implemented: /api/auth, /api/favorites)
+// API routers. Requests that change data must come from this site (CSRF defence).
+app.use('/api', requireSameOrigin);
 app.use('/api/search', require('./routes/search'));
 app.use('/api/species', require('./routes/species'));
 app.use('/api/specimens', require('./routes/specimens'));
+app.use('/api/auth', require('./routes/auth'));
+app.use('/api/favorites', require('./routes/favorites'));
 
 /* ------------------------------------------------------------------ */
 /* 404 handlers                                                        */
@@ -74,7 +90,7 @@ app.use((err, req, res, next) => {
   }
 
   let message;
-  if (status >= 500) message = 'Something went wrong on the server. Please try again.';
+  if (status >= 500) message = err.publicMessage || 'Something went wrong on the server. Please try again.';
   else if (err.type === 'entity.parse.failed') message = 'Request body is not valid JSON.';
   else if (err.type === 'entity.too.large') message = 'Request body is too large.';
   else message = err.expose && err.message ? err.message : 'Bad request';
@@ -88,6 +104,13 @@ app.use((err, req, res, next) => {
 
 const server = app.listen(config.PORT, () => {
   console.log(`Wildlife Field Guide listening on port ${config.PORT} (${config.NODE_ENV})`);
+});
+
+// A failed background promise inside a library (e.g. the Firestore client retrying
+// its credentials lookup) must not take down every user's requests: log it and
+// keep serving. The request that hit the failure already received its error.
+process.on('unhandledRejection', (reason) => {
+  console.error('[unhandledRejection]', reason instanceof Error ? reason.message : reason);
 });
 
 // Cloud Run sends SIGTERM before stopping an instance: finish in-flight requests first.

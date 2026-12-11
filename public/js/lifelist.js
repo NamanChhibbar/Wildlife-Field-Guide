@@ -2,19 +2,26 @@
  * Life List: one module with the same functions for both tiers (assignment §2.3).
  *
  *   guest    browser localStorage, at most 10 species, this browser only
- *   member   Cloud Firestore through the server's /api/favorites, no limit
+ *   member   Cloud Firestore through the server's /api/favorites, at most 500
+ *            species (the server reports its limit; 500 is only the default)
  *
  * Reads (getAll, has, count, isFull, …) are synchronous and come from an
  * in-memory copy of the list; writes (add, remove) are async because the member
  * tier goes over the network. The rest of the frontend never needs to know
  * which tier is active: it calls these functions and re-renders in onChange().
  *
- * The sign-in code switches tiers with useMemberList() / useGuestList().
+ * The sign-in code (js/auth.js) switches tiers with useMemberList() /
+ * useGuestList(); signing in also merges this browser's guest list into the
+ * account and then clears it from localStorage.
  */
 
-import { getFavorites, addFavorite, removeFavorite } from './api.js';
+import { getFavorites, addFavorite, removeFavorite, mergeFavorites } from './api.js';
+
+/** Fired on window when the server says the session is no longer valid (js/auth.js listens). */
+export const SESSION_EXPIRED_EVENT = 'fieldguide:session-expired';
 
 export const GUEST_LIMIT = 10;
+const DEFAULT_MEMBER_LIMIT = 500; // replaced by the server's value (GET /api/auth/me, /api/favorites)
 const STORAGE_KEY = 'wildlifeFieldGuide.lifeList';
 
 /** Error with a machine-readable code: LIMIT, INVALID, STORAGE, AUTH, NETWORK, SERVER. */
@@ -31,6 +38,7 @@ const state = {
   items: [], // newest first
   generation: 0, // bumped on every tier switch, so late responses for the old tier are dropped
   pending: new Set(), // ids with an add/remove in flight
+  memberLimit: DEFAULT_MEMBER_LIMIT, // most species a member's list holds
 };
 const listeners = new Set();
 
@@ -141,8 +149,12 @@ function onStorage(event) {
 /** Turn an ApiError from /api/favorites into a LifeListError with a friendly message. */
 function toLifeListError(err) {
   if (err instanceof LifeListError) return err;
-  if (err.status === 401) return new LifeListError('Your session has expired. Please sign in again.', 'AUTH');
+  if (err.status === 401) {
+    window.dispatchEvent(new CustomEvent(SESSION_EXPIRED_EVENT));
+    return new LifeListError('Your session has expired. Please sign in again.', 'AUTH');
+  }
   if (err.status === 0) return new LifeListError(err.message, 'NETWORK');
+  if (err.status === 409) return new LifeListError(err.message, 'LIMIT'); // the server's list is full
   return new LifeListError(err.message || 'Could not update your Life List. Please try again.', 'SERVER');
 }
 
@@ -151,7 +163,7 @@ function toLifeListError(err) {
 /* ------------------------------------------------------------------ */
 
 function snapshot() {
-  return { tier: state.tier, count: state.items.length, limit: limit() };
+  return { tier: state.tier, count: state.items.length, limit: limit(), memberLimit: state.memberLimit };
 }
 
 function emit() {
@@ -166,7 +178,7 @@ function emit() {
 }
 
 /**
- * Call `listener({ tier, count, limit })` whenever the list or tier changes.
+ * Call `listener({ tier, count, limit, memberLimit })` whenever the list, tier, or limit changes.
  * @returns {() => void} unsubscribe
  */
 export function onChange(listener) {
@@ -203,14 +215,27 @@ export function count() {
   return state.items.length;
 }
 
-/** Maximum number of species, or null for no limit (members). */
+/** Most species the current list can hold: 10 for guests, the server's limit (500) for members. */
 export function limit() {
-  return state.tier === 'guest' ? GUEST_LIMIT : null;
+  return state.tier === 'guest' ? GUEST_LIMIT : state.memberLimit;
 }
 
-/** True when a guest has used all 10 places. Members are never full. */
+/** Most species a member's list holds (shown to guests as the reason to sign in). */
+export function memberLimit() {
+  return state.memberLimit;
+}
+
+/** Use the limit the server reports (ignored unless it is a positive whole number). */
+export function setMemberLimit(value) {
+  const n = Number(value);
+  if (!Number.isInteger(n) || n < 1 || n === state.memberLimit) return;
+  state.memberLimit = n;
+  emit();
+}
+
+/** True when the current list has used all its places (10 for guests, 500 for members). */
 export function isFull() {
-  return state.tier === 'guest' && state.items.length >= GUEST_LIMIT;
+  return state.items.length >= limit();
 }
 
 /** True while an add or remove for this id is in flight. */
@@ -221,7 +246,7 @@ export function isPending(id) {
 /**
  * Save a species (a detail record or search card). Adding a species that is
  * already saved does nothing.
- * @throws {LifeListError} LIMIT when a guest's list is full; INVALID, STORAGE, AUTH, NETWORK, SERVER otherwise
+ * @throws {LifeListError} LIMIT when the list is full (10 for guests, 500 for members); INVALID, STORAGE, AUTH, NETWORK, SERVER otherwise
  */
 export async function add(species) {
   const item = sanitizeItem(toLifeListItem(species));
@@ -245,6 +270,9 @@ export async function add(species) {
     return;
   }
 
+  if (isFull()) {
+    throw new LifeListError(`Your Life List is full (${state.memberLimit} species). Remove a species to add another.`, 'LIMIT');
+  }
   const generation = state.generation;
   state.pending.add(item.id);
   try {
@@ -296,21 +324,59 @@ export async function remove(id) {
 /* Tier switching (used by the sign-in code)                           */
 /* ------------------------------------------------------------------ */
 
-/** Switch to the signed-in member's list, loaded from the server. */
-export async function useMemberList() {
+/**
+ * Switch to the signed-in member's list, loaded from the server.
+ *
+ * With mergeGuest (right after signing in or registering), this browser's
+ * guest list is first copied into the account and, once that succeeded,
+ * cleared from localStorage. If the merge fails, the guest list stays in this
+ * browser (nothing is lost) and the account's list is loaded anyway.
+ *
+ * @returns {Promise<{ added: number, skipped: number, mergeFailed: boolean }>}
+ *   added        species from this browser newly added to the account
+ *   skipped      species that did not fit under the member limit
+ *   mergeFailed  true if the guest list could not be copied
+ */
+export async function useMemberList({ mergeGuest = false } = {}) {
   const generation = ++state.generation;
   state.tier = 'member';
   state.items = [];
   state.pending.clear();
   emit();
+
+  const result = { added: 0, skipped: 0, mergeFailed: false };
+  const guestItems = mergeGuest ? readGuestItems() : [];
+  if (guestItems.length > 0) {
+    try {
+      const response = await mergeFavorites(guestItems);
+      if (generation !== state.generation) return result;
+      try {
+        writeGuestItems([]); // merged: the guest list now lives in the account
+      } catch {
+        // Storage blocked: harmless, the next sign-in merge skips species already saved.
+      }
+      result.added = Number(response && response.added) || 0;
+      result.skipped = Number(response && response.skipped) || 0;
+      state.items = cleanList(response && response.items);
+      setMemberLimit(response && response.limit);
+      emit();
+      return result;
+    } catch (err) {
+      if (err.status === 401) throw toLifeListError(err);
+      result.mergeFailed = true;
+    }
+  }
+
   try {
     const response = await getFavorites();
-    if (generation !== state.generation) return;
+    if (generation !== state.generation) return result;
     state.items = cleanList(response && response.items);
+    setMemberLimit(response && response.limit);
   } catch (err) {
     throw toLifeListError(err);
   }
   emit();
+  return result;
 }
 
 /** Switch back to this browser's guest list (after signing out). */

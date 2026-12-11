@@ -51,6 +51,9 @@
               <span id="navUsername"></span>
             </button>
             <ul class="dropdown-menu dropdown-menu-end">
+              <li><span class="dropdown-item-text small text-body-secondary">Signed in as <strong id="navUsernameFull"></strong></span></li>
+              <li><hr class="dropdown-divider"></li>
+              <li><a class="dropdown-item" href="#/lifelist">My Life List</a></li>
               <li><button id="signOutBtn" class="dropdown-item" type="button">Sign out</button></li>
             </ul>
           </div>
@@ -138,8 +141,63 @@
     </div>
   </footer>
 
-  <!-- Sign-in / Create account dialog (filled in by js/auth.js) -->
-  <div id="authModal" class="modal fade" tabindex="-1" aria-labelledby="authModalTitle" aria-hidden="true"></div>
+  <!-- Sign-in / Create account dialog (behaviour in js/auth.js) -->
+  <div id="authModal" class="modal fade" tabindex="-1" aria-labelledby="authModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content auth-dialog">
+        <div class="modal-header border-0 pb-0">
+          <h2 id="authModalTitle" class="modal-title h5">Sign in</h2>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body pt-2">
+          <div class="auth-mode nav nav-pills nav-fill mb-3" role="group" aria-label="Choose sign in or create account">
+            <button type="button" class="nav-link active" data-auth-mode="signin" aria-pressed="true">Sign in</button>
+            <button type="button" class="nav-link" data-auth-mode="register" aria-pressed="false">Create account</button>
+          </div>
+          <p id="authIntro" class="small text-body-secondary">
+            Sign in to keep a Life List of up to <span data-member-limit>500</span> species on every device.
+            Species saved in this browser are added to your account.
+          </p>
+
+          <div id="authAlert" class="alert alert-danger py-2 d-none" role="alert"></div>
+
+          <form id="authForm" novalidate>
+            <div class="mb-3">
+              <label for="authUsername" class="form-label">Username</label>
+              <input id="authUsername" name="username" type="text" class="form-control" maxlength="20"
+                     autocomplete="username" autocapitalize="off" spellcheck="false" required
+                     aria-describedby="authUsernameHint authUsernameError">
+              <div id="authUsernameHint" class="form-text register-only d-none">3–20 characters: letters, digits, and underscores.</div>
+              <div id="authUsernameError" class="invalid-feedback"></div>
+            </div>
+            <div class="mb-3">
+              <label for="authPassword" class="form-label">Password</label>
+              <input id="authPassword" name="password" type="password" class="form-control"
+                     autocomplete="current-password" required aria-describedby="authPasswordHint authPasswordError">
+              <div id="authPasswordHint" class="form-text register-only d-none">At least 8 characters.</div>
+              <div id="authPasswordError" class="invalid-feedback"></div>
+            </div>
+            <div class="mb-3 register-only d-none">
+              <label for="authConfirm" class="form-label">Confirm password</label>
+              <input id="authConfirm" name="confirm" type="password" class="form-control"
+                     autocomplete="new-password" aria-describedby="authConfirmError">
+              <div id="authConfirmError" class="invalid-feedback"></div>
+            </div>
+            <div class="form-check mb-3">
+              <input id="authShowPassword" class="form-check-input" type="checkbox">
+              <label for="authShowPassword" class="form-check-label small">Show password</label>
+            </div>
+            <button id="authSubmit" type="submit" class="btn btn-success w-100">Sign in</button>
+          </form>
+
+          <p class="small text-center text-body-secondary mt-3 mb-0">
+            <span id="authSwitchText">New here?</span>
+            <button id="authSwitchLink" type="button" class="btn btn-link btn-sm p-0 align-baseline">Create an account</button>
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <!-- Toast notifications (e.g. "3 species from this browser were added…") -->
   <div class="toast-container position-fixed bottom-0 end-0 p-3" id="toastContainer"></div>
