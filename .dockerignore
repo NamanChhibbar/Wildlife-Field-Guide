@@ -1,0 +1,16 @@
+# Required by the assignment
+node_modules
+.env
+*.log
+
+# Other secrets and local files that must not end up in the image
+.env.*
+.git
+.gitignore
+.gcloudignore
+.dockerignore
+Dockerfile
+*.pdf
+process_log.txt
+.vscode
+.claude
