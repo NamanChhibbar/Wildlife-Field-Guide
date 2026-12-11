@@ -484,15 +484,15 @@ function lifeListControlHtml(detail) {
   if (savedId) {
     return `
       <button type="button" class="btn btn-outline-danger ${busy ? 'is-busy' : ''}" data-action="lifelist-remove" data-id="${escapeHtml(savedId)}" ${busyAttrs}>
-        ${busy ? `${spinner}Removing…` : '<span aria-hidden="true">✕</span> Remove from Life List'}
+        ${busy ? `${spinner}Removing…` : '<span aria-hidden="true">♥</span> Remove from Life List'}
       </button>
-      <p class="lifelist-note"><span class="text-success" aria-hidden="true">★</span> In your Life List · ${escapeHtml(usage)}</p>`;
+      <p class="lifelist-note">In your Life List · ${escapeHtml(usage)}</p>`;
   }
 
   if (lifeList.isFull()) {
     const disabledAdd = `
       <button type="button" class="btn btn-success" disabled aria-describedby="lifeListLimitNote">
-        <span aria-hidden="true">＋</span> Add to Life List
+        <span aria-hidden="true">♡</span> Add to Life List
       </button>`;
     if (isGuest) {
       return `${disabledAdd}
@@ -510,7 +510,7 @@ function lifeListControlHtml(detail) {
 
   return `
     <button type="button" class="btn btn-success ${busy ? 'is-busy' : ''}" data-action="lifelist-add" ${busyAttrs}>
-      ${busy ? `${spinner}Saving…` : '<span aria-hidden="true">＋</span> Add to Life List'}
+      ${busy ? `${spinner}Saving…` : '<span aria-hidden="true">♡</span> Add to Life List'}
     </button>
     <p class="lifelist-note">${escapeHtml(usage)}</p>`;
 }
