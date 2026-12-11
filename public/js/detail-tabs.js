@@ -332,7 +332,7 @@ function specimenCardHtml(specimen) {
               <dt>${identifier ? escapeHtml(identifier.label) : 'Identifier'}</dt><dd>${identifier ? escapeHtml(identifier.value) : '—'}</dd>
             </dl>
             ${link
-              ? `<a class="small" href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer">View full record <span aria-hidden="true">↗</span><span class="visually-hidden"> (opens in a new tab)</span></a>`
+              ? `<a class="small" href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer">View record <span aria-hidden="true">↗</span><span class="visually-hidden"> (opens in a new tab)</span></a>`
               : ''}
           </div>
         </div>

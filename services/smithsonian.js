@@ -127,7 +127,14 @@ function normalizeSpecimen(row) {
 /**
  * Specimens from the National Museum of Natural History for a scientific name:
  * search the science & technology category for the quoted name, keep rows
- * whose unitCode starts with NMNH, and return the first 8.
+ * whose unitCode starts with NMNH, and return 8 of them.
+ *
+ * Specimen records with an image come first (otherwise the API's order is
+ * kept): most records have no image, and the API often lists the imaged ones
+ * later (for "Eschscholzia californica" they are rows 14-30), so taking the
+ * first 8 as-is would show no thumbnails even when the museum has them.
+ * Only records that also name a department are moved up: that skips teaching
+ * objects (e.g. the NMNHEDUCATION "Monarch" image) that have no specimen data.
  * @returns {Promise<{ name: string, totalRecords: number, specimens: object[] }>}
  */
 async function searchSpecimens(scientificName) {
@@ -142,10 +149,9 @@ async function searchSpecimens(scientificName) {
   const data = await getJson(url, { timeoutMs: 10000, cacheTtlMs: CACHE_TTL_MS });
   const response = (data && data.response) || {};
 
-  const specimens = (response.rows || [])
-    .filter((row) => row && /^NMNH/i.test(row.unitCode || ''))
-    .slice(0, MAX_SPECIMENS)
-    .map(normalizeSpecimen);
+  const nmnh = (response.rows || []).filter((row) => row && /^NMNH/i.test(row.unitCode || '')).map(normalizeSpecimen);
+  const featured = (s) => Boolean(s.thumbnailUrl && s.department);
+  const specimens = [...nmnh.filter(featured), ...nmnh.filter((s) => !featured(s))].slice(0, MAX_SPECIMENS);
 
   return { name, totalRecords: toNumberOrNull(response.rowCount) || 0, specimens };
 }
