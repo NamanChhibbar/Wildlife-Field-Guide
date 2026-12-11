@@ -12,8 +12,9 @@
 import { installImageFallback } from './ui.js';
 import { initSearchView, showSearchView, leaveSearchView } from './search.js';
 import { initDetailView, showDetailView, leaveDetailView } from './detail.js';
-import { initLifeList, onChange as onLifeListChange } from './lifelist.js';
+import { initLifeList, useGuestList, onChange as onLifeListChange } from './lifelist.js';
 import { initAuth } from './auth.js';
+import { initLifeListView, showLifeListView } from './lifelist-view.js';
 
 const VIEWS = ['search', 'detail', 'lifelist', 'notfound'];
 const APP_TITLE = 'Wildlife Field Guide';
@@ -62,6 +63,7 @@ function collapseMobileNav() {
 
 function handleRoute() {
   const { view, params } = parseRoute(window.location.hash);
+  const previousView = currentView;
 
   if (currentView === 'search' && view !== 'search') leaveSearchView();
   if (currentView === 'detail' && view !== 'detail') leaveDetailView();
@@ -75,11 +77,17 @@ function handleRoute() {
     return;
   }
   window.scrollTo({ top: 0, behavior: 'instant' }); // jump, don't animate (Bootstrap enables smooth scrolling)
-  if (view === 'detail') showDetailView(params);
+  if (view === 'detail') showDetailView(params, { from: previousView }); // "Back to Results" or "Back to Life List"
+  if (view === 'lifelist') showLifeListView();
 }
 
-/** Navbar badge: number of saved species (guest or member list). */
-function updateLifeListBadge({ count }) {
+/**
+ * Navbar badge: number of saved species (guest or member list). While a list
+ * is loading (sign-in, merge) the badge keeps its last value instead of
+ * dropping to 0 for a moment.
+ */
+function updateLifeListBadge({ count, loading }) {
+  if (loading) return;
   const badge = document.getElementById('lifelistBadge');
   const changed = badge.textContent !== String(count);
   badge.textContent = String(count);
@@ -96,6 +104,12 @@ onLifeListChange(updateLifeListBadge);
 initLifeList();
 initSearchView();
 initDetailView();
-initAuth(); // asks the server who is signed in; switches the Life List to the member's list if so
+initLifeListView();
+// Ask the server who is signed in and switch the Life List to the member's list if so.
+// If the sign-in code itself fails, fall back to the guest list rather than loading forever.
+initAuth().catch((err) => {
+  console.error('Sign-in setup failed:', err);
+  useGuestList();
+});
 window.addEventListener('hashchange', handleRoute);
 handleRoute();

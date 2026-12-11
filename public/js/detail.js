@@ -47,6 +47,7 @@ const state = {
   controller: null, // AbortController of the in-flight request
   busyId: null, // Life List id with an add/remove in flight
   tabs: null, // lazy-tab controller (sightings, related, specimens) of the species on screen
+  origin: 'search', // view the user came from ('search' or 'lifelist'), for the back button
 };
 const cache = new Map(); // "inat-48662" -> detail record (insertion order = age)
 
@@ -66,8 +67,13 @@ export function initDetailView() {
   lifeList.onChange(renderLifeListControl);
 }
 
-/** Show a species: from the cache if it was loaded recently, else fetched. */
-export function showDetailView({ source, id }) {
+/**
+ * Show a species: from the cache if it was loaded recently, else fetched.
+ * `from` is the view the user came from; moving between species (Related
+ * Species) keeps the original one, so "Back" still returns there.
+ */
+export function showDetailView({ source, id }, { from = null } = {}) {
+  if (from !== 'detail') state.origin = from === 'lifelist' ? 'lifelist' : 'search';
   load(source, id);
 }
 
@@ -285,8 +291,14 @@ function renderError(err) {
 /* Rendering: pieces                                                   */
 /* ------------------------------------------------------------------ */
 
-/** "← Back to Results" returns to the search on screen (same query, page, filters) without searching again. */
+/**
+ * "← Back to Results" returns to the search on screen (same query, page,
+ * filters) without searching again; from the Life List it says "Back to Life List".
+ */
 function backLinkHtml() {
+  if (state.origin === 'lifelist') {
+    return '<a class="btn btn-sm btn-outline-secondary back-link" href="#/lifelist"><span aria-hidden="true">←</span> Back to Life List</a>';
+  }
   const hash = getSearchHash();
   const label = hash === '#/search' ? 'Back to Search' : 'Back to Results';
   return `<a class="btn btn-sm btn-outline-secondary back-link" href="${escapeHtml(hash)}"><span aria-hidden="true">←</span> ${label}</a>`;

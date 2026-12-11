@@ -39,6 +39,8 @@ const state = {
   generation: 0, // bumped on every tier switch, so late responses for the old tier are dropped
   pending: new Set(), // ids with an add/remove in flight
   memberLimit: DEFAULT_MEMBER_LIMIT, // most species a member's list holds
+  loading: true, // until the sign-in check decides the tier, and while a member's list loads
+  loadError: false, // the member's list could not be loaded
 };
 const listeners = new Set();
 
@@ -163,7 +165,14 @@ function toLifeListError(err) {
 /* ------------------------------------------------------------------ */
 
 function snapshot() {
-  return { tier: state.tier, count: state.items.length, limit: limit(), memberLimit: state.memberLimit };
+  return {
+    tier: state.tier,
+    count: state.items.length,
+    limit: limit(),
+    memberLimit: state.memberLimit,
+    loading: state.loading,
+    loadError: state.loadError,
+  };
 }
 
 function emit() {
@@ -178,7 +187,8 @@ function emit() {
 }
 
 /**
- * Call `listener({ tier, count, limit, memberLimit })` whenever the list, tier, or limit changes.
+ * Call `listener({ tier, count, limit, memberLimit, loading, loadError })` whenever the
+ * list, tier, limit, or loading state changes.
  * @returns {() => void} unsubscribe
  */
 export function onChange(listener) {
@@ -225,12 +235,31 @@ export function memberLimit() {
   return state.memberLimit;
 }
 
+/** Store the limit the server reports (ignored unless a positive whole number); true if it changed. */
+function applyMemberLimit(value) {
+  const n = Number(value);
+  if (!Number.isInteger(n) || n < 1 || n === state.memberLimit) return false;
+  state.memberLimit = n;
+  return true;
+}
+
 /** Use the limit the server reports (ignored unless it is a positive whole number). */
 export function setMemberLimit(value) {
-  const n = Number(value);
-  if (!Number.isInteger(n) || n < 1 || n === state.memberLimit) return;
-  state.memberLimit = n;
-  emit();
+  if (applyMemberLimit(value)) emit();
+}
+
+/**
+ * True until the sign-in check has decided between the guest and member list,
+ * and while a member's list is loading: the list is not known yet, so the UI
+ * should show a loading state rather than "empty".
+ */
+export function isLoading() {
+  return state.loading;
+}
+
+/** True when the member's list could not be loaded (the UI offers to retry with refresh()). */
+export function hasLoadError() {
+  return state.loadError;
 }
 
 /** True when the current list has used all its places (10 for guests, 500 for members). */
@@ -339,51 +368,97 @@ export async function remove(id) {
  */
 export async function useMemberList({ mergeGuest = false } = {}) {
   const generation = ++state.generation;
+  const current = () => generation === state.generation; // false once signed out / switched again
   state.tier = 'member';
   state.items = [];
   state.pending.clear();
+  state.loading = true;
+  state.loadError = false;
   emit();
 
   const result = { added: 0, skipped: 0, mergeFailed: false };
-  const guestItems = mergeGuest ? readGuestItems() : [];
-  if (guestItems.length > 0) {
-    try {
-      const response = await mergeFavorites(guestItems);
-      if (generation !== state.generation) return result;
+  try {
+    const guestItems = mergeGuest ? readGuestItems() : [];
+    if (guestItems.length > 0) {
       try {
-        writeGuestItems([]); // merged: the guest list now lives in the account
-      } catch {
-        // Storage blocked: harmless, the next sign-in merge skips species already saved.
+        const response = await mergeFavorites(guestItems);
+        if (!current()) return result;
+        try {
+          writeGuestItems([]); // merged: the guest list now lives in the account
+        } catch {
+          // Storage blocked: harmless, the next sign-in merge skips species already saved.
+        }
+        result.added = Number(response && response.added) || 0;
+        result.skipped = Number(response && response.skipped) || 0;
+        state.items = cleanList(response && response.items);
+        applyMemberLimit(response && response.limit);
+        return result;
+      } catch (err) {
+        if (err.status === 401) throw err;
+        result.mergeFailed = true;
       }
-      result.added = Number(response && response.added) || 0;
-      result.skipped = Number(response && response.skipped) || 0;
-      state.items = cleanList(response && response.items);
-      setMemberLimit(response && response.limit);
+    }
+
+    const response = await getFavorites();
+    if (!current()) return result;
+    state.items = cleanList(response && response.items);
+    applyMemberLimit(response && response.limit);
+    return result;
+  } catch (err) {
+    if (current()) state.loadError = true;
+    throw toLifeListError(err);
+  } finally {
+    if (current()) {
+      state.loading = false;
       emit();
-      return result;
-    } catch (err) {
-      if (err.status === 401) throw toLifeListError(err);
-      result.mergeFailed = true;
     }
   }
-
-  try {
-    const response = await getFavorites();
-    if (generation !== state.generation) return result;
-    state.items = cleanList(response && response.items);
-    setMemberLimit(response && response.limit);
-  } catch (err) {
-    throw toLifeListError(err);
-  }
-  emit();
-  return result;
 }
 
-/** Switch back to this browser's guest list (after signing out). */
+/**
+ * Reload the list: the guest list from localStorage, or the member's list from
+ * the server (picks up changes made on another device). Skipped while an add
+ * or remove is in flight, so a stale response cannot bring a removed species back.
+ * @throws {LifeListError} when the member's list cannot be loaded
+ */
+export async function refresh() {
+  if (state.tier === 'guest') {
+    state.items = readGuestItems();
+    emit();
+    return;
+  }
+  if (state.pending.size > 0) return;
+
+  const generation = state.generation;
+  const showLoading = state.items.length === 0; // nothing to show meanwhile (e.g. retry after an error)
+  if (showLoading) {
+    state.loading = true;
+    emit();
+  }
+  try {
+    const response = await getFavorites();
+    if (generation !== state.generation || state.pending.size > 0) return;
+    state.items = cleanList(response && response.items);
+    applyMemberLimit(response && response.limit);
+    state.loadError = false;
+  } catch (err) {
+    if (generation === state.generation && state.items.length === 0) state.loadError = true;
+    throw toLifeListError(err);
+  } finally {
+    if (generation === state.generation) {
+      state.loading = false;
+      emit();
+    }
+  }
+}
+
+/** Use this browser's guest list (no session, or after signing out). */
 export function useGuestList() {
   state.generation += 1;
   state.tier = 'guest';
   state.items = readGuestItems();
   state.pending.clear();
+  state.loading = false;
+  state.loadError = false;
   emit();
 }

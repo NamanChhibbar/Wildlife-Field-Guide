@@ -107,6 +107,11 @@ export async function initAuth() {
   await refreshSession();
 }
 
+/** The signed-in username (as typed at registration), or null for guests. */
+export function currentUsername() {
+  return state.username;
+}
+
 /** Open the dialog in 'signin' or 'register' mode. */
 export function openAuthDialog(mode = 'signin') {
   if (state.username) return; // already signed in
@@ -129,8 +134,8 @@ async function refreshSession() {
   lifeList.setMemberLimit(session.lifeListLimit);
   if (session.signedIn) {
     if (state.username !== session.username) await enterMember(session.username);
-  } else if (state.username !== null || lifeList.getTier() !== 'guest') {
-    enterGuest();
+  } else if (state.username !== null || lifeList.getTier() !== 'guest' || lifeList.isLoading()) {
+    enterGuest(); // also ends the Life List's initial "not known yet" state
   }
 }
 
