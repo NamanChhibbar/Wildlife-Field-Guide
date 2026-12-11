@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" role="img" aria-label="No photo available">
+  <rect width="400" height="300" fill="#e8eee4"/>
+  <g fill="none" stroke="#9db19a" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
+    <!-- leaf -->
+    <path d="M200 95c-48 18-68 62-48 104 44-4 74-34 78-82-8-10-18-18-30-22z" fill="#d3dfcf"/>
+    <path d="M152 199c18-30 40-54 66-74"/>
+  </g>
+  <text x="200" y="252" text-anchor="middle" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif"
+        font-size="20" fill="#7d917a">No photo available</text>
+</svg>

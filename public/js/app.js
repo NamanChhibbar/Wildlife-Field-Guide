@@ -1,22 +1,27 @@
 /**
  * App entry point: a tiny hash router that shows one view at a time.
  *
- *   #/search                     -> Search view (default)
- *   #/lifelist                   -> Life List view
- *   #/species/<inat|gbif>/<id>   -> Species detail view
+ *   #/search[?query=…&page=…&source=…&hasPhoto=…]  -> Search view (default)
+ *   #/lifelist                                     -> Life List view
+ *   #/species/<inat|gbif>/<id>                     -> Species detail view
  *
  * Hash routing keeps everything on one page (served by GET /), while still
- * giving us working browser Back/Forward buttons and refresh-safe URLs.
- * View rendering is added in later steps.
+ * giving working browser Back/Forward buttons and refresh-safe URLs.
  */
 
+import { installImageFallback } from './ui.js';
+import { initSearchView, showSearchView, leaveSearchView } from './search.js';
+
 const VIEWS = ['search', 'detail', 'lifelist', 'notfound'];
+let currentView = null;
 
-/** Parse location.hash into { view, params }. */
+/** Parse location.hash into { view, params }. Query-string values go into params. */
 function parseRoute(hash) {
-  const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean);
+  const [path, queryString = ''] = hash.replace(/^#\/?/, '').split('?');
+  const parts = path.split('/').filter(Boolean);
+  const query = Object.fromEntries(new URLSearchParams(queryString));
 
-  if (parts.length === 0 || parts[0] === 'search') return { view: 'search', params: {} };
+  if (parts.length === 0 || parts[0] === 'search') return { view: 'search', params: query };
   if (parts[0] === 'lifelist') return { view: 'lifelist', params: {} };
   if (parts[0] === 'species' && /^(inat|gbif)$/.test(parts[1] || '') && /^\d+$/.test(parts[2] || '')) {
     return { view: 'detail', params: { source: parts[1], id: parts[2] } };
@@ -37,11 +42,30 @@ function showView(view) {
   });
 }
 
-function handleRoute() {
-  const { view } = parseRoute(window.location.hash);
-  showView(view);
-  window.scrollTo(0, 0);
+/** Collapse the mobile (hamburger) menu after a navigation. */
+function collapseMobileNav() {
+  const menu = document.getElementById('mainNav');
+  if (menu.classList.contains('show') && window.bootstrap) {
+    window.bootstrap.Collapse.getOrCreateInstance(menu).hide();
+  }
 }
 
+function handleRoute() {
+  const { view, params } = parseRoute(window.location.hash);
+
+  if (currentView === 'search' && view !== 'search') leaveSearchView();
+  showView(view);
+  currentView = view;
+  collapseMobileNav();
+
+  if (view === 'search') {
+    showSearchView(params); // restores results and scroll, or runs the search in the URL
+  } else {
+    window.scrollTo({ top: 0, behavior: 'instant' }); // jump, don't animate (Bootstrap enables smooth scrolling)
+  }
+}
+
+installImageFallback();
+initSearchView();
 window.addEventListener('hashchange', handleRoute);
 handleRoute();

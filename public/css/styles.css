@@ -58,3 +58,218 @@ body {
   background-color: var(--fg-gbif);
   color: #fff;
 }
+
+/* =====================================================================
+   Search view
+   ===================================================================== */
+
+.search-panel {
+  border: 0;
+  border-radius: var(--fg-radius);
+}
+
+.search-panel .form-select-sm {
+  min-width: 11rem;
+}
+
+/* Results summary line ("1,434 matches · iNaturalist 509 · GBIF 925") */
+.results-meta {
+  min-height: 1.5rem;
+  margin-bottom: 0.75rem;
+  scroll-margin-top: 5rem; /* stay clear of the sticky navbar when scrolled into view */
+}
+
+/* ---------- Species cards ---------- */
+.species-card {
+  border: 0;
+  border-radius: var(--fg-radius);
+  box-shadow: var(--fg-shadow);
+  overflow: hidden;
+  color: inherit;
+  text-decoration: none;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+a.species-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12);
+}
+
+a.species-card:focus-visible {
+  outline: 3px solid var(--fg-primary);
+  outline-offset: 2px;
+}
+
+.species-card-media {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  background-color: #e8eee4;
+  overflow: hidden;
+}
+
+.species-card-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.species-card-badge {
+  position: absolute;
+  top: 0.5rem;
+  left: 0.5rem;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+}
+
+/* Photo credit line, shown on the photo (required by the photo licences) */
+.photo-credit {
+  position: absolute;
+  inset: auto 0 0 0;
+  padding: 1rem 0.5rem 0.25rem;
+  font-size: 0.68rem;
+  line-height: 1.2;
+  color: #fff;
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.65), rgba(0, 0, 0, 0));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.species-card-title {
+  font-size: 1.05rem;
+  font-weight: 600;
+  margin-bottom: 0.1rem;
+}
+
+.species-card-sci {
+  color: #555;
+  margin-bottom: 0.6rem;
+}
+
+.species-facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.15rem 0.75rem;
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+.species-facts dt {
+  font-weight: 500;
+  color: #6c757d;
+}
+
+.species-facts dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- Conservation status pills (IUCN colours) ---------- */
+.status-pill {
+  display: inline-block;
+  min-width: 1.9em;
+  padding: 0.05em 0.35em;
+  border-radius: 0.3rem;
+  font-size: 0.75em;
+  font-weight: 700;
+  text-align: center;
+  color: #fff;
+  background-color: #6c757d;
+}
+
+.status-LC { background-color: #2e7d32; }
+.status-NT { background-color: #689f38; }
+.status-VU { background-color: #f9a825; color: #212529; }
+.status-EN { background-color: #ef6c00; }
+.status-CR { background-color: #c62828; }
+.status-EW { background-color: #6a1b9a; }
+.status-EX { background-color: #212121; }
+.status-DD { background-color: #9e9e9e; }
+
+.status-authority {
+  color: #6c757d;
+  font-size: 0.9em;
+}
+
+.status-authority::before {
+  content: '· ';
+}
+
+/* On cards the authority goes on its own small line so all cards line up. */
+.species-facts .status-authority {
+  display: block;
+  font-size: 0.75rem;
+}
+
+.species-facts .status-authority::before {
+  content: none;
+}
+
+/* ---------- Loading skeletons ---------- */
+.skeleton-card {
+  pointer-events: none;
+}
+
+.skeleton-block {
+  background: linear-gradient(90deg, #e3e8e0 25%, #f0f3ee 37%, #e3e8e0 63%);
+  background-size: 400% 100%;
+  animation: skeleton-shimmer 1.3s ease-in-out infinite;
+}
+
+.skeleton-card .placeholder {
+  display: block;
+  border-radius: 0.25rem;
+  margin-bottom: 0.4rem;
+  background-color: #d6ddd2;
+  opacity: 1;
+}
+
+@keyframes skeleton-shimmer {
+  0% { background-position: 100% 50%; }
+  100% { background-position: 0 50%; }
+}
+
+/* ---------- Empty / error states ---------- */
+.empty-state {
+  padding: 3rem 1rem;
+  border-radius: var(--fg-radius);
+  background-color: #fff;
+  box-shadow: var(--fg-shadow);
+}
+
+.empty-state-icon {
+  font-size: 2.5rem;
+  line-height: 1;
+  margin-bottom: 0.75rem;
+}
+
+/* ---------- Pagination ---------- */
+.pagination-bar {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 1rem;
+  margin: 1.75rem 0 0.5rem;
+}
+
+.page-indicator {
+  font-weight: 600;
+  min-width: 7.5rem;
+  text-align: center;
+}
+
+@media (max-width: 575.98px) {
+  .pagination-bar { gap: 0.5rem; }
+  .pagination-bar .btn { padding-inline: 0.75rem; }
+  .page-indicator { min-width: 0; }
+}
+
+/* Respect users who prefer less motion */
+@media (prefers-reduced-motion: reduce) {
+  .species-card,
+  .skeleton-block {
+    transition: none;
+    animation: none;
+  }
+}

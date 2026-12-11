@@ -233,8 +233,29 @@ async function getJson(url, options = {}) {
   return structuredClone(data);
 }
 
+/**
+ * Like Promise.all(items.map(fn)) but with at most `limit` calls running at
+ * once, so fan-out requests (e.g. one photo lookup per GBIF result) do not
+ * flood an upstream API. Results keep the input order; a rejection rejects
+ * the whole call, so `fn` should catch errors it wants to tolerate.
+ */
+async function mapLimit(items, limit, fn) {
+  const results = new Array(items.length);
+  let next = 0;
+  async function worker() {
+    while (next < items.length) {
+      const index = next++;
+      results[index] = await fn(items[index], index);
+    }
+  }
+  const workerCount = Math.min(Math.max(1, limit), items.length);
+  await Promise.all(Array.from({ length: workerCount }, worker));
+  return results;
+}
+
 module.exports = {
   getJson,
+  mapLimit,
   buildUrl,
   redactUrl,
   clearCache,

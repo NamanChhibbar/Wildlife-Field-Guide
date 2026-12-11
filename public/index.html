@@ -65,8 +65,50 @@
     <!-- Search view -->
     <section id="view-search" class="app-view" aria-labelledby="searchHeading">
       <h1 id="searchHeading" class="h3 mb-3">Search species</h1>
-      <!-- Search form, filters, results grid, and pagination are rendered here. -->
-      <div id="searchContent"></div>
+
+      <form id="searchForm" class="card card-body search-panel shadow-sm mb-4" role="search" novalidate>
+        <label for="searchInput" class="visually-hidden">Species name</label>
+        <div class="input-group input-group-lg has-validation">
+          <span class="input-group-text bg-white" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 16 16" fill="currentColor" class="text-body-secondary">
+              <path d="M11.742 10.344a6.5 6.5 0 1 0-1.397 1.398l3.85 3.85a1 1 0 0 0 1.415-1.414l-3.85-3.85zM12 6.5a5.5 5.5 0 1 1-11 0 5.5 5.5 0 0 1 11 0z"/>
+            </svg>
+          </span>
+          <input id="searchInput" type="search" class="form-control" maxlength="100" autocomplete="off"
+                 spellcheck="false" placeholder="Search species, e.g. monarch butterfly"
+                 aria-describedby="searchTip searchError">
+          <button class="btn btn-success px-4" type="submit">Search</button>
+          <div id="searchError" class="invalid-feedback">Please enter a species name to search.</div>
+        </div>
+
+        <div class="d-flex flex-wrap align-items-center gap-3 mt-3">
+          <div class="d-flex align-items-center gap-2">
+            <label for="sourceSelect" class="form-label mb-0 small fw-semibold text-nowrap">Source</label>
+            <select id="sourceSelect" class="form-select form-select-sm">
+              <option value="both" selected>Both Sources</option>
+              <option value="inat">iNaturalist only</option>
+              <option value="gbif">GBIF only</option>
+            </select>
+          </div>
+          <div class="form-check mb-0">
+            <input class="form-check-input" type="checkbox" id="photoOnly" checked>
+            <label class="form-check-label small" for="photoOnly">Only species with photos</label>
+          </div>
+        </div>
+
+        <p id="searchTip" class="form-text mb-0 mt-2">
+          Tip: common names work best on iNaturalist; GBIF matches scientific names best
+          (for example, <i>Danaus plexippus</i>).
+        </p>
+      </form>
+
+      <!-- Screen-reader announcements ("Loading…", "20 species found") -->
+      <div id="searchAnnouncer" class="visually-hidden" role="status" aria-live="polite"></div>
+
+      <div id="searchNotice"></div>
+      <div id="searchMeta" class="results-meta"></div>
+      <div id="searchResults"></div>
+      <nav id="searchPagination" aria-label="Search results pages"></nav>
     </section>
 
     <!-- Species detail view (five tabs) -->

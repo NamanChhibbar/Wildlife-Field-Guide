@@ -1,0 +1,58 @@
+/**
+ * Thin client for our own /api/... routes. The browser never calls iNaturalist,
+ * GBIF, the Smithsonian, or Firestore directly: everything goes through the
+ * Express server. This is the only file that knows the API URLs.
+ */
+
+/** Error with the HTTP status and parsed body of a failed API call (status 0 = network error). */
+export class ApiError extends Error {
+  constructor(message, status, body = null) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.body = body;
+  }
+}
+
+/**
+ * fetch() wrapper: sends/parses JSON, includes the session cookie, and turns
+ * non-2xx responses into ApiError using the server's { error } message.
+ * An aborted request rejects with the original AbortError so callers can ignore it.
+ */
+async function request(path, { method = 'GET', body, signal } = {}) {
+  let response;
+  try {
+    response = await fetch(path, {
+      method,
+      headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+      credentials: 'same-origin',
+      signal,
+    });
+  } catch (err) {
+    if (err.name === 'AbortError') throw err;
+    throw new ApiError('Could not reach the server. Please check your connection and try again.', 0);
+  }
+
+  let data = null;
+  try {
+    data = await response.json();
+  } catch {
+    // Empty or non-JSON body: leave data as null.
+  }
+
+  if (!response.ok) {
+    const message = (data && data.error) || `Request failed (HTTP ${response.status}).`;
+    throw new ApiError(message, response.status, data);
+  }
+  return data;
+}
+
+/**
+ * Search iNaturalist and/or GBIF through GET /api/search.
+ * @param {{ query: string, page: number, source: 'both'|'inat'|'gbif', hasPhoto: boolean }} params
+ */
+export function searchSpecies({ query, page = 1, source = 'both', hasPhoto = true }, { signal } = {}) {
+  const qs = new URLSearchParams({ query, page: String(page), source, hasPhoto: String(hasPhoto) });
+  return request(`/api/search?${qs}`, { signal });
+}
