@@ -164,7 +164,9 @@ export function installImageFallback() {
       delete img.dataset.fallback; // only once, to avoid an error loop
       img.src = fallback;
       // The credit belongs to the photo that failed, not to the placeholder.
-      img.closest('.species-card-media, .detail-figure')?.querySelector('.photo-credit, .photo-credit-line')?.remove();
+      img.closest('.species-card-media, .detail-figure, .sighting-figure, .specimen-media')
+        ?.querySelector('.photo-credit, .photo-credit-line')
+        ?.remove();
     },
     true
   );

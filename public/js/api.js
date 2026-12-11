@@ -66,6 +66,21 @@ export function getSpecies(source, id, { signal } = {}) {
   return request(`/api/species/${encodeURIComponent(source)}/${encodeURIComponent(id)}`, { signal });
 }
 
+/** Sighting points for the map: { scientificName, inat: { status, total, points }, gbif: {…} }. */
+export function getSightings(source, id, { signal } = {}) {
+  return request(`/api/species/${encodeURIComponent(source)}/${encodeURIComponent(id)}/sightings`, { signal });
+}
+
+/** Up to 12 other species in the same genus: { genus, source, results }. */
+export function getRelatedSpecies(source, id, { signal } = {}) {
+  return request(`/api/species/${encodeURIComponent(source)}/${encodeURIComponent(id)}/related`, { signal });
+}
+
+/** Smithsonian NMNH specimens for a scientific name: { name, totalRecords, specimens }. */
+export function getSpecimens(scientificName, { signal } = {}) {
+  return request(`/api/specimens?${new URLSearchParams({ name: scientificName })}`, { signal });
+}
+
 /* ------------------------------------------------------------------ */
 /* Member Life List (/api/favorites). These require a signed-in       */
 /* session and answer 401 otherwise. Used only by lifelist.js.         */

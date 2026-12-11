@@ -2,11 +2,14 @@
  * Species detail view (#/species/<inat|gbif>/<id>).
  *
  * Shows the combined iNaturalist + GBIF record from GET /api/species/:source/:id
- * in tabs, with "← Back to Results" and the Add to / Remove from Life List
- * button. Tabs so far:
- *   Overview   photo + credit, names, rank, group, status, classification,
- *              sightings from each source, links, Life List button
- *   About      plain-text summary and "Also known as" names grouped by language
+ * in five tabs, with "← Back to Results" and the Add to / Remove from Life
+ * List button:
+ *   Overview           photo + credit, names, rank, group, status, classification,
+ *                      sightings from each source, links, Life List button
+ *   About              plain-text summary and "Also known as" names grouped by language
+ *   Sightings Map,     loaded when first opened (js/detail-tabs.js)
+ *   Related Species,
+ *   Museum Specimens
  *
  * Loaded records are kept in a small cache, so Back/Forward between species
  * shows them instantly.
@@ -15,6 +18,7 @@
 import { getSpecies } from './api.js';
 import * as lifeList from './lifelist.js';
 import { getSearchHash } from './search.js';
+import { LAZY_TABS, createLazyTabs } from './detail-tabs.js';
 import {
   PLACEHOLDER_IMG,
   EMPTY,
@@ -42,6 +46,7 @@ const state = {
   requestId: 0, // stale responses are ignored
   controller: null, // AbortController of the in-flight request
   busyId: null, // Life List id with an add/remove in flight
+  tabs: null, // lazy-tab controller (sightings, related, specimens) of the species on screen
 };
 const cache = new Map(); // "inat-48662" -> detail record (insertion order = age)
 
@@ -54,6 +59,9 @@ let els = {};
 export function initDetailView() {
   els = { content: document.getElementById('detailContent') };
   els.content.addEventListener('click', onClick);
+  // Bootstrap tab events bubble: load a lazy tab when it opens, resize the map once it is visible.
+  els.content.addEventListener('show.bs.tab', (event) => state.tabs && state.tabs.show(event.target.dataset.tab));
+  els.content.addEventListener('shown.bs.tab', (event) => state.tabs && state.tabs.shown(event.target.dataset.tab));
   // Keep the button in step with the list (other tab, sign-in/out, …).
   lifeList.onChange(renderLifeListControl);
 }
@@ -63,11 +71,17 @@ export function showDetailView({ source, id }) {
   load(source, id);
 }
 
-/** Called by the router when navigating away: cancel any in-flight request. */
+/** Called by the router when navigating away: cancel in-flight requests and remove the map. */
 export function leaveDetailView() {
   state.requestId += 1;
   if (state.controller) state.controller.abort();
   state.controller = null;
+  disposeTabs();
+}
+
+function disposeTabs() {
+  if (state.tabs) state.tabs.dispose();
+  state.tabs = null;
 }
 
 /* ------------------------------------------------------------------ */
@@ -136,6 +150,9 @@ function onClick(event) {
     case 'retry':
       if (state.route) load(state.route.source, state.route.id, { force: true });
       break;
+    case 'tab-retry':
+      if (state.tabs) state.tabs.retry(target.dataset.tab);
+      break;
     default:
   }
 }
@@ -194,6 +211,7 @@ function toggleAllLanguages(button) {
 /* ------------------------------------------------------------------ */
 
 function render(detail) {
+  disposeTabs();
   state.detail = detail;
   state.photoIndex = 0;
   document.title = `${displayName(detail)} · Wildlife Field Guide`;
@@ -205,18 +223,22 @@ function render(detail) {
     <ul class="nav nav-tabs detail-tabs" role="tablist">
       ${tabButtonHtml('overview', 'Overview', true)}
       ${tabButtonHtml('about', 'About')}
+      ${LAZY_TABS.map((tab) => tabButtonHtml(tab.name, tab.label)).join('')}
     </ul>
     <div class="tab-content detail-tab-content">
       ${tabPaneHtml('overview', overviewHtml(detail), true)}
       ${tabPaneHtml('about', aboutHtml(detail))}
+      ${LAZY_TABS.map((tab) => tabPaneHtml(tab.name, '')).join('')}
     </div>`;
 
+  state.tabs = createLazyTabs(els.content, detail);
   renderLifeListControl();
   // Move focus to the species name so keyboard and screen-reader users start there.
   els.content.querySelector('.detail-title')?.focus({ preventScroll: true });
 }
 
 function renderLoading() {
+  disposeTabs();
   document.title = 'Loading species… · Wildlife Field Guide';
   els.content.innerHTML = `
     ${backLinkHtml()}
@@ -244,6 +266,7 @@ function renderLoading() {
 }
 
 function renderError(err) {
+  disposeTabs();
   const notFound = err.status === 404 || err.status === 400;
   document.title = `${notFound ? 'Species not found' : 'Error'} · Wildlife Field Guide`;
   els.content.innerHTML = `
@@ -309,7 +332,7 @@ function tabButtonHtml(name, label, active = false) {
     <li class="nav-item" role="presentation">
       <button class="nav-link ${active ? 'active' : ''}" id="tab-${name}-btn" type="button" role="tab"
               data-bs-toggle="tab" data-bs-target="#tab-${name}" aria-controls="tab-${name}"
-              aria-selected="${active}">${label}</button>
+              aria-selected="${active}" data-tab="${name}">${label}</button>
     </li>`;
 }
 

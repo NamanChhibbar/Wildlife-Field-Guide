@@ -57,15 +57,22 @@ async function optional(promise, label, fallback = null) {
 /* ------------------------------------------------------------------ */
 
 /**
- * Load the requested record plus its cross-referenced record and the extra
- * GBIF data (IUCN category, occurrence count). Throws SpeciesNotFoundError or
- * the upstream error when the requested record itself cannot be loaded.
+ * Load the requested record plus its cross-referenced record in the other
+ * source. With `extras` (the detail view), also the GBIF IUCN category,
+ * occurrence count, and a fallback photo; the sightings and related-species
+ * routes only need the two records' IDs, so they skip those. Every upstream
+ * call is cached, so after the detail view these lookups are nearly free.
+ * Throws SpeciesNotFoundError or the upstream error when the requested record
+ * itself cannot be loaded.
  */
-async function loadRecords(source, id) {
-  return source === 'inat' ? loadFromInat(id) : loadFromGbif(id);
+async function loadRecords(source, id, { extras = true } = {}) {
+  return source === 'inat' ? loadFromInat(id, extras) : loadFromGbif(id, extras);
 }
 
-async function loadFromInat(id) {
+/** Resolve that does nothing when the extras are not wanted. */
+const skipped = () => Promise.resolve(null);
+
+async function loadFromInat(id, extras) {
   let taxon;
   try {
     taxon = await inat.getTaxon(id);
@@ -91,8 +98,8 @@ async function loadFromInat(id) {
     records.gbif.id = match.key;
     const [species, iucn, count] = await Promise.allSettled([
       gbif.getSpecies(match.key),
-      gbif.getIucnStatus(match.key),
-      gbif.getOccurrenceCount(match.key),
+      extras ? gbif.getIucnStatus(match.key) : skipped(),
+      extras ? gbif.getOccurrenceCount(match.key) : skipped(),
     ]);
     if (species.status === 'fulfilled') {
       result.species = species.value;
@@ -105,17 +112,17 @@ async function loadFromInat(id) {
     result.gbifCount = count.status === 'fulfilled' ? count.value : null;
 
     // iNaturalist taxa nearly always have photos; if this one has none, borrow a GBIF one.
-    if (taxon.photos.length === 0) result.gbifPhoto = await optional(gbif.getSpeciesPhoto(match.key), 'GBIF photo');
+    if (extras && taxon.photos.length === 0) result.gbifPhoto = await optional(gbif.getSpeciesPhoto(match.key), 'GBIF photo');
   }
 
   return { ...result, records };
 }
 
-async function loadFromGbif(key) {
+async function loadFromGbif(key, extras) {
   const [speciesResult, iucn, count] = await Promise.allSettled([
     gbif.getSpecies(key),
-    gbif.getIucnStatus(key),
-    gbif.getOccurrenceCount(key),
+    extras ? gbif.getIucnStatus(key) : skipped(),
+    extras ? gbif.getOccurrenceCount(key) : skipped(),
   ]);
   if (speciesResult.status === 'rejected') {
     if (isNotFound(speciesResult.reason)) throw new SpeciesNotFoundError('gbif', key);
@@ -145,7 +152,7 @@ async function loadFromGbif(key) {
     records.inat.status = RECORD.ERROR;
   }
 
-  if (!result.taxon || result.taxon.photos.length === 0) {
+  if (extras && (!result.taxon || result.taxon.photos.length === 0)) {
     result.gbifPhoto = await optional(gbif.getSpeciesPhoto(key), 'GBIF photo');
   }
 
@@ -228,4 +235,95 @@ async function getSpeciesDetail(source, id) {
   };
 }
 
-module.exports = { getSpeciesDetail, SpeciesNotFoundError };
+/* ------------------------------------------------------------------ */
+/* Sightings and related species                                       */
+/* ------------------------------------------------------------------ */
+
+/** Thrown when every source that has this species failed (routes answer 502). */
+class AllSourcesFailedError extends Error {
+  constructor(what) {
+    super(`${what} could not be loaded from any source`);
+    this.name = 'AllSourcesFailedError';
+  }
+}
+
+/**
+ * Sighting points for the map: up to 100 recent iNaturalist observations and
+ * up to 100 GBIF occurrences, each source reported separately:
+ *   { scientificName, inat: { status, total, points }, gbif: { status, total, points } }
+ * status is ok, not_found (no matching species in that source), or error.
+ */
+async function getSightings(source, id) {
+  const { taxon, species, records } = await loadRecords(source, id, { extras: false });
+
+  const fetchers = {
+    inat: () => inat.getObservations(records.inat.id, { limit: 100 }),
+    gbif: () => gbif.getOccurrences(records.gbif.id, { limit: 100 }),
+  };
+
+  const result = { scientificName: (source === 'inat' ? taxon : species).scientificName };
+  await Promise.all(
+    Object.keys(fetchers).map(async (s) => {
+      const record = records[s];
+      if (record.status !== RECORD.OK || !record.id) {
+        result[s] = { status: record.status, total: null, points: [] };
+        return;
+      }
+      try {
+        const { total, points } = await fetchers[s]();
+        result[s] = { status: RECORD.OK, total, points };
+      } catch (err) {
+        console.warn(`[species] ${s} sightings failed for ${record.id}: ${err.message}`);
+        result[s] = { status: RECORD.ERROR, total: null, points: [] };
+      }
+    })
+  );
+
+  if (result.inat.status !== RECORD.OK && result.gbif.status !== RECORD.OK) {
+    throw new AllSourcesFailedError('Sightings');
+  }
+  return result;
+}
+
+/**
+ * Up to 12 other species in the same genus, as cards in the common format.
+ * iNaturalist is used first (photos, ordered by number of observations); GBIF's
+ * genus children are the fallback when there is no iNaturalist genus or it fails.
+ * @returns {{ genus: string|null, source: 'inat'|'gbif'|null, results: object[] }}
+ */
+async function getRelatedSpecies(source, id, { limit = 12 } = {}) {
+  const { taxon, species, records } = await loadRecords(source, id, { extras: false });
+  const genusName = (record) => ((record && record.classification.find((c) => c.rank === 'genus')) || {}).name || null;
+
+  let inatFailed = false;
+  if (taxon && taxon.genusId) {
+    try {
+      const results = await inat.getGenusSpecies(taxon.genusId, { excludeId: records.inat.id, limit });
+      // Only species in its genus on iNaturalist: GBIF's backbone may list more.
+      if (results.length > 0 || !(species && species.genusKey)) return { genus: genusName(taxon), source: 'inat', results };
+    } catch (err) {
+      console.warn(`[species] iNaturalist related species failed for genus ${taxon.genusId}: ${err.message}`);
+      inatFailed = true;
+    }
+  }
+
+  if (species && species.genusKey) {
+    try {
+      const genus = genusName(species);
+      // GBIF's backbone sometimes files a species under a genus it has not been renamed into
+      // (e.g. "Lutra reevei" under Enhydra); keep only names that start with the genus.
+      const results = (await gbif.getGenusSpecies(species.genusKey, { excludeKey: records.gbif.id, limit: limit + 4 }))
+        .filter((r) => !genus || (r.scientificName || '').startsWith(`${genus} `))
+        .slice(0, limit);
+      return { genus, source: 'gbif', results };
+    } catch (err) {
+      console.warn(`[species] GBIF related species failed for genus ${species.genusKey}: ${err.message}`);
+      throw new AllSourcesFailedError('Related species');
+    }
+  }
+
+  if (inatFailed) throw new AllSourcesFailedError('Related species');
+  return { genus: genusName(taxon) || genusName(species), source: null, results: [] };
+}
+
+module.exports = { getSpeciesDetail, getSightings, getRelatedSpecies, SpeciesNotFoundError, AllSourcesFailedError };

@@ -31,6 +31,7 @@ const RETRYABLE_STATUSES = new Set([429, 502, 503, 504]);
 // Requests allowed per rolling 60-second window, per host (only hosts listed here are limited).
 const RATE_LIMITS = {
   'api.inaturalist.org': 60,
+  'api.si.edu': 15, // personal key allows 1,000/hour; 15/min stays under it
 };
 // If a request would have to wait longer than this for a rate-limit slot, fail
 // fast instead, so the route can degrade gracefully rather than hang.

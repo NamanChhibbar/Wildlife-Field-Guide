@@ -37,10 +37,10 @@ app.get('/', (req, res) => {
   res.sendFile(path.join(PUBLIC_DIR, 'index.html'));
 });
 
-// API routers (more are mounted here as they are implemented:
-//   /api/specimens, /api/auth, /api/favorites)
+// API routers (more are mounted here as they are implemented: /api/auth, /api/favorites)
 app.use('/api/search', require('./routes/search'));
 app.use('/api/species', require('./routes/species'));
+app.use('/api/specimens', require('./routes/specimens'));
 
 /* ------------------------------------------------------------------ */
 /* 404 handlers                                                        */
