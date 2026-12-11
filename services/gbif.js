@@ -17,7 +17,7 @@ const {
   statusFromGbifThreatStatuses,
   licenseLabel,
   pickEnglishName,
-  languageName,
+  groupNamesByLanguage,
   toNumberOrNull,
 } = require('./normalize');
 
@@ -195,28 +195,17 @@ async function attachPhotos(results) {
 
 /**
  * Common names grouped by language. English names are used for the main
- * common name; the rest feed the "Also known as" list.
+ * common name; the rest feed the "Also known as" list. limit=1000 returns every
+ * name in one call (the house sparrow has ~300 names in 96 languages).
  * @returns {{ englishName: string|null, otherLanguages: {language, code, names: string[]}[] }}
  */
 async function getVernacularNames(key) {
-  const data = await getJson(buildUrl(`${API}/species/${encodeURIComponent(key)}/vernacularNames`, { limit: 100 }));
+  const data = await getJson(buildUrl(`${API}/species/${encodeURIComponent(key)}/vernacularNames`, { limit: 1000 }));
   const entries = data.results || [];
-
-  const byLanguage = new Map(); // code -> Map(lowercased name -> name as written)
-  for (const v of entries) {
-    const code = String(v.language || '').toLowerCase();
-    const name = String(v.vernacularName || '').trim();
-    if (!code || code === 'eng' || !name) continue;
-    if (!byLanguage.has(code)) byLanguage.set(code, new Map());
-    const names = byLanguage.get(code);
-    if (!names.has(name.toLowerCase())) names.set(name.toLowerCase(), name);
-  }
-
-  const otherLanguages = [...byLanguage.entries()]
-    .map(([code, names]) => ({ language: languageName(code) || code, code, names: [...names.values()] }))
-    .sort((a, b) => a.language.localeCompare(b.language));
-
-  return { englishName: pickEnglishName(entries), otherLanguages };
+  return {
+    englishName: pickEnglishName(entries),
+    otherLanguages: groupNamesByLanguage(entries.map((v) => ({ code: v.language, name: v.vernacularName }))),
+  };
 }
 
 /**
@@ -292,13 +281,14 @@ async function getSpeciesMedia(key, { limit = 10 } = {}) {
 /**
  * Cross-reference helper: match a scientific name to a GBIF species key.
  * Only an EXACT match at species rank is accepted; a synonym resolves to its
- * accepted species.
+ * accepted species. The optional kingdom hint stops a name that exists in two
+ * kingdoms from matching the wrong one (GBIF then answers NONE instead).
  * @returns {Promise<{ key, scientificName, canonicalName } | null>}
  */
-async function matchExactSpecies(scientificName) {
+async function matchExactSpecies(scientificName, { kingdom = null } = {}) {
   const name = String(scientificName || '').trim();
   if (!name) return null;
-  const m = await getJson(buildUrl(`${API}/species/match`, { name, strict: true }));
+  const m = await getJson(buildUrl(`${API}/species/match`, { name, strict: true, kingdom }));
   if (m.matchType !== 'EXACT' || !m.usageKey || m.rank !== 'SPECIES') return null;
 
   const key = m.status === 'SYNONYM' && m.acceptedUsageKey ? m.acceptedUsageKey : m.usageKey;

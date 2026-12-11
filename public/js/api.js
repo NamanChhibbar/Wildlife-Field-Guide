@@ -56,3 +56,32 @@ export function searchSpecies({ query, page = 1, source = 'both', hasPhoto = tru
   const qs = new URLSearchParams({ query, page: String(page), source, hasPhoto: String(hasPhoto) });
   return request(`/api/search?${qs}`, { signal });
 }
+
+/**
+ * Combined species details (iNaturalist + GBIF) through GET /api/species/:source/:id.
+ * @param {'inat'|'gbif'} source
+ * @param {string} id
+ */
+export function getSpecies(source, id, { signal } = {}) {
+  return request(`/api/species/${encodeURIComponent(source)}/${encodeURIComponent(id)}`, { signal });
+}
+
+/* ------------------------------------------------------------------ */
+/* Member Life List (/api/favorites). These require a signed-in       */
+/* session and answer 401 otherwise. Used only by lifelist.js.         */
+/* ------------------------------------------------------------------ */
+
+/** @returns {Promise<{ items: object[] }>} */
+export function getFavorites() {
+  return request('/api/favorites');
+}
+
+/** @returns {Promise<{ item: object }>} the saved item */
+export function addFavorite(item) {
+  return request('/api/favorites', { method: 'POST', body: item });
+}
+
+export function removeFavorite(id) {
+  return request(`/api/favorites/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}
+

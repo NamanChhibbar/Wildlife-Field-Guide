@@ -26,6 +26,11 @@ export function escapeHtml(value) {
     .replace(/'/g, '&#39;');
 }
 
+/** The URL if it is http(s), else null (keeps javascript: and similar URLs out of href/src). */
+export function safeUrl(url) {
+  return typeof url === 'string' && /^https?:\/\//i.test(url) ? url : null;
+}
+
 /** Escaped text, or "—" when the value is missing. */
 export function textOrDash(value) {
   return value === null || value === undefined || value === '' ? EMPTY : escapeHtml(value);
@@ -158,7 +163,8 @@ export function installImageFallback() {
       const fallback = img.dataset.fallback;
       delete img.dataset.fallback; // only once, to avoid an error loop
       img.src = fallback;
-      img.closest('.species-card-media')?.querySelector('.photo-credit')?.remove();
+      // The credit belongs to the photo that failed, not to the placeholder.
+      img.closest('.species-card-media, .detail-figure')?.querySelector('.photo-credit, .photo-credit-line')?.remove();
     },
     true
   );
@@ -182,4 +188,35 @@ export function debounce(fn, waitMs) {
     timer = null;
   };
   return debounced;
+}
+
+/**
+ * Show a short notification in the bottom-right corner (Bootstrap toast).
+ * @param {'success'|'danger'|'secondary'} variant
+ */
+export function showToast(message, { variant = 'success', delay = 4000 } = {}) {
+  const container = document.getElementById('toastContainer');
+  if (!container || !window.bootstrap) return;
+
+  const toast = document.createElement('div');
+  toast.className = `toast align-items-center border-0 text-bg-${variant}`;
+  toast.setAttribute('role', variant === 'danger' ? 'alert' : 'status');
+  toast.setAttribute('aria-live', variant === 'danger' ? 'assertive' : 'polite');
+  toast.setAttribute('aria-atomic', 'true');
+  toast.innerHTML = `
+    <div class="d-flex">
+      <div class="toast-body">${escapeHtml(message)}</div>
+      <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="Close"></button>
+    </div>`;
+  container.appendChild(toast);
+  toast.addEventListener('hidden.bs.toast', () => toast.remove());
+  window.bootstrap.Toast.getOrCreateInstance(toast, { delay }).show();
+}
+
+/**
+ * Open the sign-in dialog. The navbar's "Sign in" button is the single entry
+ * point, so links such as "Sign in to save more" just press it.
+ */
+export function requestSignIn() {
+  document.getElementById('signInBtn')?.click();
 }

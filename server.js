@@ -38,8 +38,9 @@ app.get('/', (req, res) => {
 });
 
 // API routers (more are mounted here as they are implemented:
-//   /api/species, /api/specimens, /api/auth, /api/favorites)
+//   /api/specimens, /api/auth, /api/favorites)
 app.use('/api/search', require('./routes/search'));
+app.use('/api/species', require('./routes/species'));
 
 /* ------------------------------------------------------------------ */
 /* 404 handlers                                                        */

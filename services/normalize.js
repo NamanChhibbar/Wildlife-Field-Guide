@@ -217,6 +217,58 @@ function languageName(code) {
   }
 }
 
+// Codes that are not a real other language for "Also known as": English (the
+// main common name), scientific names (iNaturalist's "sci"), and ISO's
+// "undetermined", "no linguistic content", and "multiple languages".
+const SKIPPED_NAME_LANGUAGES = new Set(['', 'en', 'eng', 'sci', 'und', 'zxx', 'mul']);
+
+/** "zh-CN" -> "zh", "ENG" -> "eng". */
+function baseLanguageCode(code) {
+  return String(code || '').trim().toLowerCase().split(/[-_]/)[0];
+}
+
+/**
+ * Group common names by language for the "Also known as" list.
+ *   [{ code, name }, …]  ->  [{ language: 'French', code: 'fra', names: ['Monarque', …] }, …]
+ *
+ * Groups are keyed by the language's display name, so GBIF's ISO 639-3 codes
+ * ("fra") and iNaturalist's locales ("fr", "fr-CA") end up in one "French"
+ * group. Names are de-duplicated case-insensitively and listed most frequent
+ * first; `exclude` drops names such as the scientific name. Groups are sorted
+ * by language name.
+ */
+function groupNamesByLanguage(entries, { exclude = [] } = {}) {
+  const excluded = new Set(exclude.filter(Boolean).map((n) => String(n).toLowerCase()));
+  const groups = new Map(); // language name -> { language, code, names: Map(lowercased -> { name, count, order }) }
+  let order = 0;
+
+  for (const entry of entries || []) {
+    const code = baseLanguageCode(entry && entry.code);
+    const name = String((entry && entry.name) || '').replace(/\s+/g, ' ').trim();
+    if (SKIPPED_NAME_LANGUAGES.has(code) || !name || excluded.has(name.toLowerCase())) continue;
+
+    const language = languageName(code) || code;
+    if (!groups.has(language)) groups.set(language, { language, code, names: new Map() });
+    const names = groups.get(language).names;
+    const key = name.toLowerCase();
+    if (names.has(key)) names.get(key).count += 1;
+    else names.set(key, { name, count: 1, order: order++ });
+  }
+
+  return [...groups.values()]
+    .map(({ language, code, names }) => ({
+      language,
+      code,
+      names: [...names.values()].sort((a, b) => b.count - a.count || a.order - b.order).map((n) => n.name),
+    }))
+    .sort((a, b) => a.language.localeCompare(b.language, 'en'));
+}
+
+/** Flatten grouped names back into [{ code, name }] (to merge two sources' groups). */
+function flattenNameGroups(groups) {
+  return (groups || []).flatMap((g) => g.names.map((name) => ({ code: g.code, name })));
+}
+
 /* ------------------------------------------------------------------ */
 /* Text helpers                                                        */
 /* ------------------------------------------------------------------ */
@@ -287,6 +339,8 @@ module.exports = {
   licenseLabel,
   pickEnglishName,
   languageName,
+  groupNamesByLanguage,
+  flattenNameGroups,
   stripHtml,
   decodeEntities,
   toTitleCase,

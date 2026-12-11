@@ -10,7 +10,13 @@
  */
 
 const { getJson, buildUrl, UpstreamError } = require('./http');
-const { groupFromInatIconic, statusFromInat, stripHtml, toNumberOrNull } = require('./normalize');
+const {
+  groupFromInatIconic,
+  statusFromInat,
+  groupNamesByLanguage,
+  stripHtml,
+  toNumberOrNull,
+} = require('./normalize');
 
 const API = 'https://api.inaturalist.org/v1';
 const WEB = 'https://www.inaturalist.org';
@@ -34,6 +40,13 @@ const taxonPageUrl = (id) => `${WEB}/taxa/${id}`;
 function photoSize(url, size) {
   if (!url) return null;
   return url.replace(/\/(square|thumb|small|medium|large|original)\.(jpe?g|png|gif|webp)(\?.*)?$/i, `/${size}.$2$3`);
+}
+
+/** Wikipedia article URL with underscores for spaces, percent-encoded once. */
+function wikipediaLink(url) {
+  if (!url || !/^https?:\/\//i.test(url)) return null;
+  const withUnderscores = String(url).replace(/ /g, '_');
+  return /%[0-9a-f]{2}/i.test(withUnderscores) ? withUnderscores : encodeURI(withUnderscores);
 }
 
 /* ------------------------------------------------------------------ */
@@ -126,10 +139,12 @@ async function searchTaxa(query, { page = 1, perPage = 10 } = {}) {
 
 /**
  * Full details for one taxon, normalized for the detail view.
+ * all_names=true adds every common name with its locale, used (with GBIF's
+ * names) for the "Also known as" list.
  * Throws UpstreamError with status 404 when the taxon does not exist.
  */
 async function getTaxon(id) {
-  const url = `${API}/taxa/${encodeURIComponent(id)}`;
+  const url = buildUrl(`${API}/taxa/${encodeURIComponent(id)}`, { all_names: true });
   const data = await getJson(url);
   const taxon = (data.results || [])[0];
   if (!taxon) throw new UpstreamError(`iNaturalist taxon ${id} not found`, { status: 404, url });
@@ -160,8 +175,12 @@ async function getTaxon(id) {
     photos,
     classification,
     genusId: genus ? genus.id : null,
+    otherNames: groupNamesByLanguage(
+      (taxon.names || []).filter((n) => n.is_valid !== false).map((n) => ({ code: n.locale, name: n.name })),
+      { exclude: [taxon.name] }
+    ),
     summary: stripHtml(taxon.wikipedia_summary),
-    wikipediaUrl: taxon.wikipedia_url ? encodeURI(taxon.wikipedia_url) : null,
+    wikipediaUrl: wikipediaLink(taxon.wikipedia_url),
     extinct: Boolean(taxon.extinct),
     url: taxonPageUrl(taxon.id),
   };

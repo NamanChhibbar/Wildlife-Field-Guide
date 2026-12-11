@@ -11,8 +11,17 @@
 
 import { installImageFallback } from './ui.js';
 import { initSearchView, showSearchView, leaveSearchView } from './search.js';
+import { initDetailView, showDetailView, leaveDetailView } from './detail.js';
+import { initLifeList, onChange as onLifeListChange } from './lifelist.js';
 
 const VIEWS = ['search', 'detail', 'lifelist', 'notfound'];
+const APP_TITLE = 'Wildlife Field Guide';
+const VIEW_TITLES = {
+  search: APP_TITLE,
+  detail: `Species · ${APP_TITLE}`, // replaced with the species name once it loads
+  lifelist: `My Life List · ${APP_TITLE}`,
+  notfound: `Page not found · ${APP_TITLE}`,
+};
 let currentView = null;
 
 /** Parse location.hash into { view, params }. Query-string values go into params. */
@@ -54,18 +63,37 @@ function handleRoute() {
   const { view, params } = parseRoute(window.location.hash);
 
   if (currentView === 'search' && view !== 'search') leaveSearchView();
+  if (currentView === 'detail' && view !== 'detail') leaveDetailView();
   showView(view);
   currentView = view;
+  document.title = VIEW_TITLES[view];
   collapseMobileNav();
 
   if (view === 'search') {
     showSearchView(params); // restores results and scroll, or runs the search in the URL
-  } else {
-    window.scrollTo({ top: 0, behavior: 'instant' }); // jump, don't animate (Bootstrap enables smooth scrolling)
+    return;
+  }
+  window.scrollTo({ top: 0, behavior: 'instant' }); // jump, don't animate (Bootstrap enables smooth scrolling)
+  if (view === 'detail') showDetailView(params);
+}
+
+/** Navbar badge: number of saved species (guest or member list). */
+function updateLifeListBadge({ count }) {
+  const badge = document.getElementById('lifelistBadge');
+  const changed = badge.textContent !== String(count);
+  badge.textContent = String(count);
+  badge.setAttribute('aria-label', `${count} species saved`);
+  if (changed) {
+    badge.classList.remove('badge-bump');
+    void badge.offsetWidth; // restart the animation
+    badge.classList.add('badge-bump');
   }
 }
 
 installImageFallback();
+onLifeListChange(updateLifeListBadge);
+initLifeList();
 initSearchView();
+initDetailView();
 window.addEventListener('hashchange', handleRoute);
 handleRoute();
